@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {extractScene,normalizeEndpoint,parseTranslation,splitBatches,translationMessages,versionsOf,parseImport,digest} from '../core.js';
-import {completion} from '../api.js';
+import {completion,listModels} from '../api.js';
 test('only scene enters translation, locator and auxiliary blocks stay outside',()=>{
  const result=extractScene('<story_driver>secret</story_driver><story_scene><locator>Jan · Base</locator>First.\n\nSecond.</story_scene><horae>secret2</horae>');
  assert.deepEqual(result.paragraphs,[{id:'p1',text:'First.'},{id:'p2',text:'Second.'}]);assert.equal(result.locator,'Jan · Base');
@@ -33,4 +33,21 @@ test('truncated/error responses are not accepted as successful translations',asy
  const settings={endpoint:'https://example.com/v1',model:'m',transport:'direct'};
  await assert.rejects(completion(settings,'',[],{fetcher:async()=>new Response('{"choices":[{"finish_reason":"length","message":{"content":"partial"}}]}')}),/截断/);
  await assert.rejects(completion(settings,'',[],{fetcher:async()=>new Response('',{status:401})}),/401/);
+});
+test('model discovery uses independent relay credentials without requiring a selected model',async()=>{
+ const models=await listModels({endpoint:'https://example.com/v1/chat/completions',transport:'tavern'},'translation-key',{headers:{'X-CSRF-Token':'csrf'},fetcher:async(url,opts)=>{
+  assert.equal(url,'/api/backends/chat-completions/status');assert.equal(opts.credentials,'same-origin');
+  assert.equal(opts.headers['X-CSRF-Token'],'csrf');
+  assert.deepEqual(JSON.parse(opts.body),{chat_completion_source:'openai',reverse_proxy:'https://example.com/v1',proxy_password:'translation-key'});
+  return Response.json({data:[{id:'b'},{id:'a'},{id:'b'},{id:null}]});
+ }});assert.deepEqual(models,['a','b']);
+});
+test('direct model discovery omits cookies and reports invalid lists and authorization failures',async()=>{
+ const s={endpoint:'https://example.com/v1',transport:'direct'};
+ assert.deepEqual(await listModels(s,'k',{fetcher:async(url,opts)=>{
+  assert.equal(url,'https://example.com/v1/models');assert.equal(opts.method,'GET');assert.equal(opts.credentials,'omit');assert.equal(opts.headers.Authorization,'Bearer k');assert.equal(opts.body,undefined);
+  return Response.json({data:[{id:'m'}]});
+ }}),['m']);
+ for(const data of [{error:true},{data:[]},{data:{data:[]}}])await assert.rejects(listModels(s,'',{fetcher:async()=>Response.json(data)}));
+ await assert.rejects(listModels(s,'',{fetcher:async()=>new Response('',{status:401})}),/401/);
 });

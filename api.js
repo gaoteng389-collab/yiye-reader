@@ -1,4 +1,30 @@
 import {normalizeEndpoint} from './core.js';
+export async function listModels(settings,key,{signal,headers,fetcher=fetch}={}) {
+  const base=normalizeEndpoint(settings.endpoint),tavern=settings.transport==='tavern';
+  if(tavern&&!headers)throw new Error('酒馆未连接，无法获取模型。');
+  const timeout=AbortSignal.timeout(Math.max(10,Number(settings.timeout)||30)*1000);
+  const combined=signal?AbortSignal.any([signal,timeout]):timeout;
+  let response;
+  try {
+    response=await fetcher(tavern?'/api/backends/chat-completions/status':`${base}/models`,{
+      method:tavern?'POST':'GET',credentials:tavern?'same-origin':'omit',redirect:'error',signal:combined,
+      headers:tavern?{...headers,'Content-Type':'application/json'}:{...(key?{Authorization:`Bearer ${key}`}:{})},
+      ...(tavern?{body:JSON.stringify({chat_completion_source:'openai',reverse_proxy:base,proxy_password:key})}:{}),
+    });
+  }catch(error){
+    if(signal?.aborted)throw new Error('获取已取消。');
+    if(timeout.aborted)throw new Error('获取模型超时，请稍后重试。');
+    throw new Error(tavern?'无法连接酒馆的模型查询接口。':'无法获取模型，请检查地址、网络与接口的跨域支持。');
+  }
+  if(!response.ok)throw new Error(`获取模型失败：HTTP ${response.status}。${[401,403].includes(response.status)?'请检查密钥与权限。':response.status===404?'接口可能不支持模型列表，可手动填写模型 ID。':''}`);
+  let data;try{data=await response.json();}catch{throw new Error('模型接口未返回 JSON，请检查 API 地址。');}
+  if(data?.error)throw new Error('模型列表查询失败，请检查地址、密钥以及接口是否支持 /models。');
+  const rows=Array.isArray(data)?data:data?.data;
+  if(!Array.isArray(rows))throw new Error('接口未返回兼容的模型列表，可手动填写模型 ID。');
+  const models=[...new Set(rows.map(row=>typeof row==='string'?row:row?.id).filter(id=>typeof id==='string'&&id.trim()).map(id=>id.trim()))].sort((a,b)=>a.localeCompare(b));
+  if(!models.length)throw new Error('接口返回的模型列表为空，可手动填写模型 ID。');
+  return models;
+}
 export async function completion(settings, key, messages, {signal, headers, fetcher=fetch}={}) {
   const base=normalizeEndpoint(settings.endpoint);
   if (!settings.model.trim()) throw new Error('请先填写翻译模型名称。');

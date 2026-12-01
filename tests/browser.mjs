@@ -9,11 +9,20 @@ const host=await context.newPage();const errors=[];
 context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
 await host.goto('http://127.0.0.1:8765/bilingual-reader/tests/host.html');
 const initial=await host.evaluate(()=>JSON.stringify(mockContext.chat));
-const popup=context.waitForEvent('page');await host.getByRole('button',{name:'译页 · 打开阅读器'}).click();const page=await popup;
+await host.locator('#yiye_reader_settings .inline-drawer-header').click();
+await host.getByRole('button',{name:'译页 · 打开阅读器'}).click();
+const page=await (await host.waitForSelector('#yiye_reader_frame')).contentFrame();
 await page.waitForSelector('#book:not([hidden])');await page.waitForTimeout(200);
 assert.equal(await page.locator('.source').count(),3);
 await page.locator('#settings-open').click();
 await page.locator('[name=endpoint]').fill('https://translator.example/v1');await page.locator('[name=model]').fill('independent-translator');await page.locator('[name=apiKey]').fill('SECRET_TEST_KEY');
+await context.route('**/api/backends/chat-completions/status',async route=>{
+ const body=route.request().postDataJSON();assert.equal(body.reverse_proxy,'https://translator.example/v1');assert.equal(body.proxy_password,'SECRET_TEST_KEY');
+ await route.fulfill({json:{data:[{id:'independent-translator'},{id:'another-model'}]}});
+});
+await page.getByRole('button',{name:'获取模型',exact:true}).click();
+await page.locator('#model-list').waitFor({state:'visible'});await page.locator('#model-list').selectOption('independent-translator');
+assert.equal(await page.locator('[name=model]').inputValue(),'independent-translator');
 await page.getByRole('button',{name:'保存设置'}).click();
 let requests=0,hold=false;
 await context.route('**/api/backends/chat-completions/generate',async route=>{
@@ -30,7 +39,12 @@ await page.locator('#original').uncheck();assert.equal(await page.locator('.sour
 await page.locator('#settings-open').click();await page.locator('[name=language]').selectOption('ja');await page.locator('[name=prompt]').fill('日语专用要求');await page.locator('[name=language]').selectOption('en');assert.ok((await page.locator('[name=prompt]').inputValue()).includes('忠实'));await page.getByRole('button',{name:'保存设置'}).click();assert.equal(requests,1);
 assert.equal(await host.evaluate(()=>JSON.stringify(mockContext.chat)),initial);
 assert.ok(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('SECRET_TEST_KEY'));
-await page.screenshot({path:'test-results/reader-desktop.png',fullPage:true});
+await host.screenshot({path:'test-results/reader-desktop.png',fullPage:true});
+await host.getByRole('button',{name:'收起译页',exact:true}).click();
+assert.equal(await host.locator('#yiye_reader_overlay').isVisible(),false);
+await host.getByRole('button',{name:'打开译页悬浮窗',exact:true}).click();
+assert.equal(context.pages().length,1);assert.equal(await page.locator('.translation').count(),3);
+await page.locator('#settings-open').click();assert.equal(await page.locator('[name=apiKey]').inputValue(),'SECRET_TEST_KEY');await page.locator('#settings-close').click();
 await page.locator('#versions').selectOption('1');await page.waitForTimeout(200);assert.equal(await page.locator('#translate').textContent(),'翻译本篇');
 await page.locator('#versions').selectOption('0');await page.waitForFunction(()=>document.querySelector('#translate').textContent==='重新翻译');assert.equal(requests,1);
 // In-flight old translation must not overwrite an edited source.
@@ -42,7 +56,7 @@ assert.equal(await page.locator('#translate').textContent(),'翻译本篇');asse
 await page.locator('#versions').selectOption('1');await page.waitForTimeout(200);hold=false;await page.locator('#translate').click();await page.waitForFunction(()=>document.querySelector('#translate').textContent==='重新翻译');
 await context.unroute('**/api/backends/chat-completions/generate');await context.route('**/api/backends/chat-completions/generate',route=>route.fulfill({status:401,body:'Unauthorized'}));
 await page.locator('#translate').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('401'));assert.equal(await page.locator('.translation:not([hidden])').count(),1);
-await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-results/reader-mobile.png',fullPage:true});
+await host.setViewportSize({width:390,height:844});await host.screenshot({path:'test-results/reader-mobile.png',fullPage:true});
 assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-assert.deepEqual(errors,[]);console.log('PASS browser: bridge, independent API, 3 aligned paragraphs, no chat mutation, no stored key, swipe cache, edit cancellation, failed retranslation preservation, mobile layout.');
+assert.deepEqual(errors,[]);console.log('PASS browser: embedded reader, model picker, minimize/reopen without new tab, independent API, paragraph alignment, no chat mutation, no stored key, swipe cache, edit cancellation, failed retranslation preservation, mobile layout.');
 await browser.close();

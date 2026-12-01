@@ -1,0 +1,12 @@
+#yiye_reader_fab{position:fixed;right:22px;bottom:105px;z-index:2147483000;width:54px;height:54px;min-width:54px;padding:0;border:1px solid #a9b7a0;border-radius:50%;background:#283b34;color:#faf8f3;box-shadow:0 4px 20px #0005;font:600 22px/1 "Microsoft YaHei",sans-serif;cursor:pointer;touch-action:none;user-select:none;display:grid;place-items:center}
+#yiye_reader_fab:focus-visible{outline:3px solid #d7bf85;outline-offset:3px}
+#yiye_reader_overlay{position:fixed;inset:auto 18px 82px auto;margin:0;width:min(1120px,calc(100vw - 36px));height:min(850px,calc(100dvh - 105px));max-width:none;max-height:none;padding:0;border:1px solid #b5bdae;border-radius:14px;background:#faf8f3;box-shadow:0 16px 70px #0006;z-index:2147483001;overflow:hidden;color:#283b34}
+#yiye_reader_overlay:not([open]){display:none!important}
+#yiye_reader_overlay[open]{display:flex;flex-direction:column}
+#yiye_reader_overlay.yiye-expanded{inset:8px;width:calc(100vw - 16px);height:calc(100dvh - 16px)}
+#yiye_reader_overlay .yiye-window-bar{display:flex;flex-shrink:0;justify-content:space-between;align-items:center;height:42px;padding:0 10px 0 18px;background:#eeefe7;border-bottom:1px solid #dedfd4;font:14px "Microsoft YaHei",sans-serif}
+#yiye_reader_overlay .yiye-window-bar>div{display:flex;gap:5px}
+#yiye_reader_overlay .yiye-window-bar button{display:block;width:34px;height:32px;padding:0;border:0;border-radius:5px;background:transparent;color:#283b34;font:23px/1 sans-serif;cursor:pointer}
+#yiye_reader_overlay .yiye-window-bar button:hover{background:#dce2d5}
+#yiye_reader_frame{display:block;width:100%;height:100%;flex:1;min-height:0;border:0;background:#faf8f3}
+@media(max-width:620px){#yiye_reader_overlay{inset:8px 8px 75px;width:calc(100vw - 16px);height:calc(100dvh - 83px)}#yiye_reader_fab{right:16px;bottom:88px}}

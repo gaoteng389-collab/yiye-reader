@@ -2,8 +2,20 @@
 (() => {
   const ctx=()=>SillyTavern.getContext();
   const nonce=crypto.randomUUID();
-  let reader, generating=false, stopped=false, received=false, timer;
+  let reader, frame, generating=false, stopped=false, received=false, timer;
   const url=new URL('./reader.html',import.meta.url);url.hash=nonce;
+  const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./host.css',import.meta.url).href;document.head.append(style);
+  const launcher=document.createElement('button');launcher.id='yiye_reader_fab';launcher.type='button';
+  launcher.textContent='译';launcher.title='打开译页（可拖动）';launcher.setAttribute('aria-label','打开译页悬浮窗');launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-controls','yiye_reader_overlay');
+  const overlay=document.createElement('dialog');overlay.id='yiye_reader_overlay';overlay.setAttribute('aria-label','译页阅读与翻译');
+  const bar=document.createElement('div');bar.className='yiye-window-bar';
+  const title=document.createElement('strong');title.textContent='译页';
+  const controls=document.createElement('div');
+  const expand=document.createElement('button');expand.type='button';expand.textContent='⛶';expand.setAttribute('aria-label','切换译页全屏');expand.onclick=()=>overlay.classList.toggle('yiye-expanded');
+  const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','收起译页');
+  controls.append(expand,close);bar.append(title,controls);overlay.append(bar);
+  function hide(){overlay.close();launcher.setAttribute('aria-expanded','false');launcher.focus();}
+  close.onclick=hide;overlay.addEventListener('cancel',event=>{event.preventDefault();hide();});
   function snapshot(auto=false){
     const c=ctx();
     const identity=[c.groupId||'',c.characterId == null?'':c.characters?.[c.characterId]?.avatar||c.characterId,c.chatId||''];
@@ -25,10 +37,36 @@
     if(type==='headers')reader.postMessage({app:'yiye',nonce,type:'headers',id,headers:ctx().getRequestHeaders()},location.origin);
   });
   function open(){
-    if(reader&&!reader.closed){reader.focus();send();return;}
-    reader=window.open(url.href,`yiye-${nonce}`);
-    if(!reader)window.alert('浏览器阻止了阅读器窗口，请允许此站点打开新窗口。');
+    if(!overlay.open)overlay.show();
+    launcher.setAttribute('aria-expanded','true');
+    if(!frame){
+      frame=document.createElement('iframe');frame.id='yiye_reader_frame';frame.title='译页阅读器';frame.src=url.href;
+      frame.addEventListener('load',()=>send());overlay.append(frame);reader=frame.contentWindow;
+    }else send();
+    frame.focus();
   }
+  let drag=null, suppressClick=false;
+  function place(x,y){
+    const left=Math.max(8,Math.min(x,innerWidth-64)),top=Math.max(8,Math.min(y,innerHeight-64));
+    launcher.style.left=`${left}px`;launcher.style.top=`${top}px`;launcher.style.right='auto';launcher.style.bottom='auto';
+  }
+  launcher.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return;
+    const rect=launcher.getBoundingClientRect();drag={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top,moved:false};suppressClick=false;launcher.setPointerCapture(event.pointerId);
+  });
+  launcher.addEventListener('pointermove',event=>{
+    if(!drag)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if(Math.hypot(dx,dy)>6)drag.moved=true;
+    if(drag.moved)place(drag.left+dx,drag.top+dy);
+  });
+  function finishDrag(){
+    if(!drag)return;suppressClick=drag.moved;
+    if(drag.moved){const rect=launcher.getBoundingClientRect();try{localStorage.setItem('yiye-launcher-position',JSON.stringify({x:rect.left,y:rect.top}));}catch{}}
+    drag=null;
+  }
+  launcher.addEventListener('pointerup',finishDrag);launcher.addEventListener('pointercancel',finishDrag);
+  launcher.onclick=()=>{if(suppressClick){suppressClick=false;return;}if(overlay.open)hide();else open();};
+  window.addEventListener('resize',()=>{if(launcher.style.left){const rect=launcher.getBoundingClientRect();place(rect.left,rect.top);}});
   const button=document.createElement('button');button.type='button';button.textContent='译页 · 打开阅读器';
   button.id='yiye_reader_open';button.className='menu_button';button.addEventListener('click',open);
   // Use the same settings drawer structure as native extensions. Menu managers
@@ -43,6 +81,9 @@
   </div>`;
   panel.querySelector('.inline-drawer-content').append(button);
   const mount=()=>{
+    if(!document.body)return;
+    if(!launcher.isConnected){document.body.append(launcher);try{const pos=JSON.parse(localStorage.getItem('yiye-launcher-position'));if(Number.isFinite(pos?.x)&&Number.isFinite(pos?.y))place(pos.x,pos.y);}catch{}}
+    if(!overlay.isConnected)document.body.append(overlay);
     // A menu manager may move the button into its own panel. Keep that live
     // node and its click handler instead of inserting a duplicate entry.
     if(panel.isConnected||button.isConnected)return;

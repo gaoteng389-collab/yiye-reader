@@ -1,8 +1,8 @@
 import {DEFAULT_SETTINGS,DEFAULT_PROMPT,extractScene,digest,splitBatches,translationMessages,parseTranslation,parseImport} from './core.js';
 import {cacheGet,cachePut} from './storage.js';
-import {completion} from './api.js';
+import {completion,listModels} from './api.js';
 const $=s=>document.querySelector(s), form=$('#settings-form');
-const nonce=location.hash.slice(1), parentWindow=window.opener;
+const nonce=location.hash.slice(1), parentWindow=window.parent!==window?window.parent:window.opener;
 let settings=structuredClone(DEFAULT_SETTINGS);
 try{const saved=JSON.parse(localStorage.getItem('yiye-settings')||'null');if(saved)settings={...settings,...saved,prompts:{...settings.prompts,...saved.prompts}};}catch{}
 let apiKey='', snapshot=null, selected=-1, variant=0, scene=null, record=null, cacheKey='', sourceHash='', raw='', revision=0, controller=null, busy=false, connected=false, lastPing=0, imported=false, formLanguage=settings.language, formPrompts={}, pendingHeaders=new Map(), lastAuto='';
@@ -78,8 +78,7 @@ async function select(index,v){
     if(rev!==revision)return;sourceHash=hash;cacheKey=key;
     if(cached?.sourceHash===hash&&cached.translations?.length===scene.paragraphs.length)record=cached;
     renderParagraphs();updateButtons();
-    if(scene.bilingual)status('这段内容似乎已有双语译文。建议导入单语原文，避免重复翻译。');
-    else if(!scene.usedTag)status('未发现 story_scene 标签，当前按普通正文读取，已排除已知功能模块。');
+    if(!scene.usedTag)status('未发现 story_scene 标签，当前按普通正文读取，已排除已知功能模块。');
     else if(!busy)status('');
   }catch(e){scene=null;status(e.message,true);updateButtons();}
 }
@@ -120,7 +119,32 @@ async function translate(){
   }catch(e){if(job.rev===revision)status(e.message,true);}
   finally{if(controller===ac){controller=null;busy=false;updateButtons();}}
 }
+let modelsController=null;
+function resetModels(){
+  modelsController?.abort();modelsController=null;
+  $('#fetch-models').disabled=false;$('#fetch-models').textContent='获取模型';
+  $('#model-list').replaceChildren();$('#model-list').hidden=true;$('#models-result').textContent='';
+}
+for(const field of ['endpoint','apiKey','transport'])form.elements[field].addEventListener('input',resetModels);
+$('#model-list').onchange=()=>{if($('#model-list').value)form.elements.model.value=$('#model-list').value;};
+$('#fetch-models').onclick=async()=>{
+  if(!form.elements.endpoint.reportValidity())return;
+  resetModels();const ac=new AbortController();modelsController=ac;
+  $('#fetch-models').disabled=true;$('#fetch-models').textContent='获取中…';$('#models-result').textContent='正在读取模型列表…';
+  try{
+    const s=collectSettings(),h=await headers(s.transport);
+    if(ac.signal.aborted)return;
+    const models=await listModels(s,form.elements.apiKey.value.trim(),{headers:h,signal:ac.signal});
+    if(ac.signal.aborted)return;
+    const select=$('#model-list');select.replaceChildren(new Option('选择模型',''),...models.map(id=>new Option(id,id)));
+    if(models.includes(form.elements.model.value.trim()))select.value=form.elements.model.value.trim();
+    else if(!form.elements.model.value.trim()){select.value=models[0];form.elements.model.value=models[0];}
+    select.hidden=false;$('#models-result').textContent=`已获取 ${models.length} 个模型，请选择使用的模型。`;
+  }catch(error){if(!ac.signal.aborted)$('#models-result').textContent=error.message;}
+  finally{if(modelsController===ac){modelsController=null;$('#fetch-models').disabled=false;$('#fetch-models').textContent='获取模型';}}
+};
 function openSettings(){
+  resetModels();
   formPrompts={...settings.prompts};formLanguage=settings.language;
   for(const name of ['transport','endpoint','model','language','temperature','maxTokens','timeout','fontSize'])form.elements[name].value=settings[name];
   form.elements.apiKey.value=apiKey;form.elements.auto.checked=settings.auto;form.elements.prompt.value=formPrompts[formLanguage];$('#test-result').textContent='';$('#settings').showModal();
@@ -145,6 +169,7 @@ $('#test').onclick=async()=>{
     const translated=parseTranslation(text,p);$('#test-result').textContent=`连接正常 · ${translated[0].text}`;
   }catch(e){$('#test-result').textContent=e.message;}finally{b.disabled=false;}
 };
+$('#settings').addEventListener('close',resetModels);
 $('#settings-open').onclick=$('#empty-settings').onclick=openSettings;$('#settings-close').onclick=()=>$('#settings').close();
 $('#original').checked=settings.showOriginal;$('#original').onchange=e=>{settings.showOriginal=e.target.checked;saveSettings();renderParagraphs();};
 $('#versions').onchange=e=>select(selected,Number(e.target.value));$('#translate').onclick=translate;$('#stop').onclick=()=>{abort();status('翻译已停止，已有译文保留。');};

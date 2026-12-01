@@ -1,5 +1,11 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Mock SillyTavern</title></head><body><div id="extensions_settings2"></div><script>
 const handlers={};
+// Emulate the host's delegated native drawer toggle.
+document.addEventListener('click',event=>{
+ const header=event.target.closest('.inline-drawer-toggle');if(!header)return;
+ const content=header.closest('.inline-drawer').querySelector('.inline-drawer-content');
+ content.style.display=content.style.display==='none'?'block':'none';
+});
 window.mockContext={characterId:0,characters:[{avatar:'natasha.png'}],chatId:'January 2009',chat:[{name:'Natasha Romanoff',mes:'<story_driver>DO NOT TRANSLATE</story_driver><story_scene><locator>2009年1月｜废弃基地｜雪</locator>The corridor smelled of dust and cold iron. Natasha tested the railing before putting her weight on it.\n\n"Remind me why Barton gets the heated van," she said.\n\n"Seniority," Clint replied. "And a very convincing coin toss."</story_scene>',swipe_id:0,swipes:[]}],eventSource:{on:(name,fn)=>(handlers[name]||=[]).push(fn)},event_types:Object.fromEntries(['APP_READY','APP_INITIALIZED','CHAT_CHANGED','CHAT_LOADED','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED','GENERATION_STARTED','GENERATION_STOPPED','GENERATION_ENDED','CHARACTER_MESSAGE_RENDERED'].map(x=>[x,x])),getRequestHeaders:()=>({'X-CSRF-Token':'mock-csrf'})};
 mockContext.chat[0].swipes=[mockContext.chat[0].mes,'<story_scene>A different version.</story_scene>'];
 window.SillyTavern={getContext:()=>mockContext};window.emit=name=>(handlers[name]||[]).forEach(fn=>fn());
