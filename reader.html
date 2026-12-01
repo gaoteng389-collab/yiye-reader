@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>译页 · 独立翻译阅读器</title><link rel="stylesheet" href="reader.css"></head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#" aria-label="译页首页"><span class="brand-mark">译</span><span>译页<small>让故事保持原来的声音</small></span></a>
+    <div class="connection"><span id="connection-dot"></span><span id="connection">等待酒馆连接</span></div>
+    <div class="shelf-heading">当前书页<button id="refresh" class="icon" title="同步酒馆" aria-label="同步酒馆">↻</button></div>
+    <div id="chat-title" class="chat-title">还没有打开的故事</div>
+    <nav id="messages" aria-label="消息楼层"></nav>
+    <div class="sidebar-bottom"><button id="import" class="quiet">＋ 导入原文 / 聊天文件</button><button id="settings-open" class="quiet">设置 · API 与翻译提示词</button><p>原文留在酒馆，译文留在这里。</p></div>
+  </aside>
+  <main>
+    <header class="toolbar"><button id="sidebar-toggle" class="icon mobile" aria-label="展开目录">☰</button><span class="eyebrow">独立阅读 · 独立翻译</span><div class="toolbar-actions"><label class="toggle"><input id="original" type="checkbox" checked> 显示原文</label><button id="export" class="quiet">导出</button></div></header>
+    <div id="empty" class="empty"><div class="empty-symbol">译</div><p class="eyebrow">A QUIET PLACE FOR YOUR STORY</p><h1>把原文交给故事，<br>把阅读留给自己。</h1><p>从酒馆打开一段故事，或导入原文。<br>你的翻译模型与要求，在这里独立设置。</p><button id="empty-settings" class="primary">设置翻译接口 <span>↗</span></button><button id="empty-import" class="text-button">先导入一段原文</button></div>
+    <section id="book" hidden>
+      <div class="chapter-top"><div><div id="chapter-number" class="eyebrow"></div><h1 id="chapter-title"></h1><p id="locator"></p></div><select id="versions" aria-label="原文版本"></select></div>
+      <div class="reading-actions"><span id="summary"></span><div><button id="translate" class="primary">翻译本篇</button><button id="stop" class="quiet" hidden>停止</button></div></div>
+      <p id="cache-info" class="cache-info"></p><div id="paragraphs"></div><div class="end-mark">· · ·</div>
+    </section>
+    <div id="status" role="status" aria-live="polite" hidden></div>
+  </main>
+</div>
+<dialog id="settings"><form id="settings-form">
+  <div class="dialog-heading"><div><span class="eyebrow">TRANSLATION WORKSPACE</span><h2>翻译设置</h2></div><button type="button" id="settings-close" class="icon" aria-label="关闭设置">×</button></div>
+  <p class="hint">独立于酒馆的创作模型。密钥仅在当前阅读器页面内存中保留，关闭或刷新后需重新填写。</p>
+  <div class="form-grid"><label>连接方式<select name="transport"><option value="tavern">经酒馆转发（无需接口支持浏览器跨域）</option><option value="direct">浏览器直连（接口须支持跨域）</option></select></label><label>API 基础地址<input name="endpoint" type="url" placeholder="https://api.example.com/v1" required></label></div>
+  <div class="form-grid"><label>API Key<input name="apiKey" type="password" autocomplete="off" placeholder="只用于翻译，不读取酒馆密钥"></label><label>模型名称<input name="model" placeholder="填写接口提供的模型 ID" required></label></div>
+  <p class="hint">支持 OpenAI 兼容 Chat Completions 接口。经酒馆转发时，请求与密钥会经过你的酒馆服务器。</p>
+  <div class="section-line"><h3>你的翻译要求</h3><select name="language" aria-label="提示词语言方案"><option value="en">英语 → 中文</option><option value="ja">日语 → 中文</option></select></div>
+  <label><span class="sr-only">翻译提示词</span><textarea name="prompt" rows="7" spellcheck="false"></textarea></label>
+  <p class="hint">直接写翻译要求即可。程序自动附上原文与段落编号，无需填写占位符。</p>
+  <details><summary>请求与阅读设置</summary><div class="form-grid three"><label>最大输出 tokens<input name="maxTokens" type="number" min="256" max="131072"></label><label>温度<input name="temperature" type="number" min="0" max="2" step="0.1"></label><label>超时（秒）<input name="timeout" type="number" min="10" max="1800"></label></div><label>阅读字号<input name="fontSize" type="range" min="15" max="26"></label></details>
+  <label class="toggle auto"><input name="auto" type="checkbox"> 新回复完成后自动翻译（阅读器须保持打开）</label>
+  <div class="dialog-footer"><span id="test-result" role="status"></span><button type="button" id="test" class="quiet">测试连接</button><button type="submit" class="primary">保存设置</button></div>
+</form></dialog>
+<dialog id="import-dialog"><form id="import-form"><div class="dialog-heading"><h2>导入原文</h2><button id="import-close" type="button" class="icon" aria-label="关闭导入">×</button></div><p class="hint">可选择酒馆导出的 JSONL 聊天文件，或直接粘贴单一语言正文。</p><input id="file" type="file" accept=".jsonl,.json,.txt,.md"><textarea id="paste" rows="10" placeholder="粘贴英文或日文原文……"></textarea><div class="dialog-footer"><button class="primary" type="submit">开始阅读</button></div></form></dialog>
+<script type="module" src="reader.js"></script>
+</body></html>

@@ -1,0 +1,48 @@
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)('playwright');
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+await mkdir('test-results',{recursive:true});
+const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+const context=await browser.newContext({viewport:{width:1360,height:1000}});
+const host=await context.newPage();const errors=[];
+context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
+await host.goto('http://127.0.0.1:8765/bilingual-reader/tests/host.html');
+const initial=await host.evaluate(()=>JSON.stringify(mockContext.chat));
+const popup=context.waitForEvent('page');await host.getByRole('button',{name:'译页 · 打开阅读器'}).click();const page=await popup;
+await page.waitForSelector('#book:not([hidden])');await page.waitForTimeout(200);
+assert.equal(await page.locator('.source').count(),3);
+await page.locator('#settings-open').click();
+await page.locator('[name=endpoint]').fill('https://translator.example/v1');await page.locator('[name=model]').fill('independent-translator');await page.locator('[name=apiKey]').fill('SECRET_TEST_KEY');
+await page.getByRole('button',{name:'保存设置'}).click();
+let requests=0,hold=false;
+await context.route('**/api/backends/chat-completions/generate',async route=>{
+ requests++;const body=route.request().postDataJSON();assert.equal(body.proxy_password,'SECRET_TEST_KEY');assert.equal(body.model,'independent-translator');
+ assert.equal(route.request().headers()['x-csrf-token'],'mock-csrf');
+ const rows=JSON.parse(body.messages[1].content).paragraphs;assert.ok(!JSON.stringify(rows).includes('DO NOT TRANSLATE'));
+ if(hold)await new Promise(r=>setTimeout(r,900));
+ const translations=rows.map((p,i)=>({id:p.id,text:['走廊里有灰尘与冷铁的气味。娜塔莎先试了试栏杆，才把重量压上去。','“提醒我一下，为什么巴顿能坐在有暖气的车里？”她说。','“资历。”克林特回答，“还有一次很有说服力的抛硬币。”'][i]||'译文'}));
+ await route.fulfill({json:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({translations})}}]}});
+});
+await page.locator('#translate').click();await page.waitForFunction(()=>document.querySelector('#translate').textContent==='重新翻译');
+assert.equal(requests,1);assert.equal(await page.locator('.translation').count(),3);
+await page.locator('#original').uncheck();assert.equal(await page.locator('.source:not([hidden])').count(),0);await page.locator('#original').check();
+await page.locator('#settings-open').click();await page.locator('[name=language]').selectOption('ja');await page.locator('[name=prompt]').fill('日语专用要求');await page.locator('[name=language]').selectOption('en');assert.ok((await page.locator('[name=prompt]').inputValue()).includes('忠实'));await page.getByRole('button',{name:'保存设置'}).click();assert.equal(requests,1);
+assert.equal(await host.evaluate(()=>JSON.stringify(mockContext.chat)),initial);
+assert.ok(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('SECRET_TEST_KEY'));
+await page.screenshot({path:'test-results/reader-desktop.png',fullPage:true});
+await page.locator('#versions').selectOption('1');await page.waitForTimeout(200);assert.equal(await page.locator('#translate').textContent(),'翻译本篇');
+await page.locator('#versions').selectOption('0');await page.waitForFunction(()=>document.querySelector('#translate').textContent==='重新翻译');assert.equal(requests,1);
+// In-flight old translation must not overwrite an edited source.
+hold=true;await page.locator('#translate').click();await page.waitForTimeout(120);
+await host.evaluate(()=>{mockContext.chat[0].mes='<story_scene>Edited source.</story_scene>';emit('MESSAGE_EDITED');});
+await page.waitForFunction(()=>document.querySelector('.source')?.textContent==='Edited source.');await page.waitForTimeout(1100);
+assert.equal(await page.locator('#translate').textContent(),'翻译本篇');assert.equal(await page.locator('.translation:not([hidden])').count(),0);
+// Failed retranslation leaves old record intact.
+await page.locator('#versions').selectOption('1');await page.waitForTimeout(200);hold=false;await page.locator('#translate').click();await page.waitForFunction(()=>document.querySelector('#translate').textContent==='重新翻译');
+await context.unroute('**/api/backends/chat-completions/generate');await context.route('**/api/backends/chat-completions/generate',route=>route.fulfill({status:401,body:'Unauthorized'}));
+await page.locator('#translate').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('401'));assert.equal(await page.locator('.translation:not([hidden])').count(),1);
+await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-results/reader-mobile.png',fullPage:true});
+assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+assert.deepEqual(errors,[]);console.log('PASS browser: bridge, independent API, 3 aligned paragraphs, no chat mutation, no stored key, swipe cache, edit cancellation, failed retranslation preservation, mobile layout.');
+await browser.close();

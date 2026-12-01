@@ -1,0 +1,10 @@
+{
+  "display_name": "译页 · 独立翻译阅读器",
+  "loading_order": 100,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "author": "酒馆预设项目",
+  "version": "0.1.0",
+  "auto_update": false
+}
