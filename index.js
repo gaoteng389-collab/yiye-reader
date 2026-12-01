@@ -30,8 +30,25 @@
     if(!reader)window.alert('浏览器阻止了阅读器窗口，请允许此站点打开新窗口。');
   }
   const button=document.createElement('button');button.type='button';button.textContent='译页 · 打开阅读器';
-  button.className='menu_button';button.addEventListener('click',open);
-  const mount=()=>{const host=document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings');if(host&&!button.isConnected)host.append(button);};
+  button.id='yiye_reader_open';button.className='menu_button';button.addEventListener('click',open);
+  // Use the same settings drawer structure as native extensions. Menu managers
+  // discover drawer headers and relocate their content; a loose button is skipped.
+  const panel=document.createElement('div');panel.id='yiye_reader_settings';panel.className='extension_container';
+  panel.innerHTML=`<div class="inline-drawer">
+    <div class="inline-drawer-toggle inline-drawer-header">
+      <b>译页 · 独立翻译阅读器</b>
+      <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+    </div>
+    <div class="inline-drawer-content" style="display: none;"></div>
+  </div>`;
+  panel.querySelector('.inline-drawer-content').append(button);
+  const mount=()=>{
+    // A menu manager may move the button into its own panel. Keep that live
+    // node and its click handler instead of inserting a duplicate entry.
+    if(panel.isConnected||button.isConnected)return;
+    const host=document.querySelector('#extensions_settings2')||document.querySelector('#extensions_settings');
+    if(host)host.append(panel);
+  };
   mount();
   const {eventSource,event_types:t}=ctx();
   for(const name of ['APP_READY','APP_INITIALIZED'])if(t[name])eventSource.on(t[name],mount);
